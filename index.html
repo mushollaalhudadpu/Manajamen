@@ -217,12 +217,29 @@
             if (!email || !password) { pesan.innerText = 'Email dan password wajib diisi.'; return; }
 
             btn.disabled = true; btn.innerText = 'Memproses...';
-            const { error } = await neon.auth.signIn.email({ email, password });
-            btn.disabled = false; btn.innerText = 'Masuk';
+            pesan.innerText = '';
+            try {
+                // Batas waktu 15 detik supaya tidak menggantung tanpa akhir
+                const timeout = new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('Tidak ada respons dari server (timeout 15 detik)')), 15000));
+                const hasil = await Promise.race([
+                    neon.auth.signIn.email({ email, password }),
+                    timeout
+                ]);
+                console.log('Hasil login:', hasil);
 
-            if (error) { pesan.innerText = 'Login gagal: ' + (error.message || 'periksa email/password'); return; }
-            setAdmin(true);
-            tutupLogin(true);
+                if (hasil?.error) {
+                    pesan.innerText = 'Login gagal: ' + (hasil.error.message || hasil.error.statusText || 'periksa email/password');
+                    return;
+                }
+                setAdmin(true);
+                tutupLogin(true);
+            } catch (e) {
+                console.error('Error login:', e);
+                pesan.innerText = 'Login error: ' + (e?.message || e);
+            } finally {
+                btn.disabled = false; btn.innerText = 'Masuk';
+            }
         }
 
         async function keluarAdmin() {
