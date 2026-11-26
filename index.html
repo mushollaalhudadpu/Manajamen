@@ -10,7 +10,6 @@
     <meta name="apple-mobile-web-app-title" content="Kas AlHuda">
     <link rel="apple-touch-icon" href="https://i.ibb.co.com/1kPywJr/512x512.png">
     <title>Kas Musholla Al-Huda</title>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #f8fafc; font-size: 16px; }
@@ -52,6 +51,9 @@
             <a href="takjil_ramadhan_2026.html" class="block p-3 rounded-xl text-slate-600 hover:bg-slate-100 font-medium transition">
                 🌙 Jadwal Takjil 2026
             </a>
+            <button id="btn-logout" onclick="keluarAdmin()" class="hidden w-full text-left p-3 rounded-xl text-red-600 hover:bg-red-50 font-medium transition">
+                🔒 Keluar (Bendahara)
+            </button>
             <div class="pt-4 mt-4 border-t border-slate-100">
                 <p class="text-[10px] text-slate-400 uppercase font-bold px-3">Mendatang</p>
                 <span class="block p-3 text-slate-300 italic text-sm italic">Fitur lainnya...</span>
@@ -156,13 +158,78 @@
         </div>
     </div>
 
-    <script>
-        // Supabase Configuration
-        const SUPABASE_URL = 'https://sxjbsdpejzmgnaolzxxi.supabase.co';
-        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN4amJzZHBlanptZ25hb2x6eHhpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE3ODM5NzMsImV4cCI6MjA4NzM1OTk3M30.62vwG48WmeM7W0hIYavEqdzYmovFTi1QKQGUo4Uq6ow';
-        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    <!-- Modal login bendahara -->
+    <div id="modal-login" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4" style="background: rgba(0,0,0,0.5)">
+        <div class="card p-6 w-full max-w-sm">
+            <h3 class="font-bold text-lg mb-1 text-emerald-800">Login Bendahara</h3>
+            <p class="text-xs text-slate-500 mb-4">Hanya bendahara yang bisa menambah dan mengubah data.</p>
+            <div class="space-y-3">
+                <input id="login-email" type="email" autocomplete="username" placeholder="Email" class="w-full p-3 border rounded-xl outline-none">
+                <input id="login-password" type="password" autocomplete="current-password" placeholder="Password" class="w-full p-3 border rounded-xl outline-none"
+                       onkeydown="if(event.key==='Enter') submitLogin()">
+                <p id="login-pesan" class="text-xs text-red-600 min-h-[1rem]"></p>
+                <button id="btn-login" onclick="submitLogin()" class="w-full bg-emerald-600 text-white p-3 rounded-xl font-bold">Masuk</button>
+                <button onclick="tutupLogin(false)" class="w-full text-slate-400 text-sm">Batal</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Koneksi Neon (Data API + Neon Auth) - konfigurasi ada di neon-client.js
+        import { neon, konfigurasiBelumDiisi } from './neon-client.js';
 
         let isAdmin = false;
+        let loginResolve = null;
+
+        function setAdmin(nilai) {
+            isAdmin = nilai;
+            document.getElementById('btn-logout').classList.toggle('hidden', !nilai);
+        }
+
+        async function cekSesi() {
+            try {
+                const { data } = await neon.auth.getSession();
+                // Sesi anonim (pengunjung biasa) tidak punya email; hanya akun bendahara yang punya
+                if (data?.session && data?.user?.email) setAdmin(true);
+            } catch (e) { console.warn('Gagal cek sesi', e); }
+        }
+
+        function tampilLogin() {
+            return new Promise(resolve => {
+                loginResolve = resolve;
+                document.getElementById('login-pesan').innerText = '';
+                document.getElementById('modal-login').classList.remove('hidden');
+                document.getElementById('login-email').focus();
+            });
+        }
+
+        function tutupLogin(berhasil) {
+            document.getElementById('modal-login').classList.add('hidden');
+            document.getElementById('login-password').value = '';
+            if (loginResolve) { loginResolve(berhasil); loginResolve = null; }
+        }
+
+        async function submitLogin() {
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+            const pesan = document.getElementById('login-pesan');
+            const btn = document.getElementById('btn-login');
+            if (!email || !password) { pesan.innerText = 'Email dan password wajib diisi.'; return; }
+
+            btn.disabled = true; btn.innerText = 'Memproses...';
+            const { error } = await neon.auth.signIn.email({ email, password });
+            btn.disabled = false; btn.innerText = 'Masuk';
+
+            if (error) { pesan.innerText = 'Login gagal: ' + (error.message || 'periksa email/password'); return; }
+            setAdmin(true);
+            tutupLogin(true);
+        }
+
+        async function keluarAdmin() {
+            await neon.auth.signOut();
+            setAdmin(false);
+            location.reload();
+        }
         let dataGlobal = [];
 
         // Fungsi Toggle Menu
@@ -174,9 +241,15 @@
         }
 
         async function muatDataUtama() {
-            const { data, error } = await _supabase.from('transaksi').select('*').order('tanggal', { ascending: false });
-            if (error) return console.error(error);
-            dataGlobal = data;
+            const { data, error } = await neon.from('transaksi').select('*').order('tanggal', { ascending: false });
+            if (error) {
+                console.error(error);
+                document.getElementById('daftar-transaksi').innerHTML =
+                    '<p class="text-center text-red-500 py-10">Gagal memuat data. Periksa koneksi atau pengaturan Neon.</p>';
+                return;
+            }
+            // Kolom jumlah bertipe numeric; pastikan selalu berupa angka agar perhitungan saldo aman
+            dataGlobal = data.map(d => ({ ...d, jumlah: Number(d.jumlah) }));
             renderRingkasan();
             muatLaporan();
         }
@@ -260,8 +333,8 @@
             btn.innerText = "Proses...";
 
             const { error } = id 
-                ? await _supabase.from('transaksi').update(payload).eq('id', id)
-                : await _supabase.from('transaksi').insert([payload]);
+                ? await neon.from('transaksi').update(payload).eq('id', id)
+                : await neon.from('transaksi').insert([payload]);
 
             if (!error) {
                 alert("Berhasil!");
@@ -274,12 +347,8 @@
             }
         }
 
-        function prepareEdit(id) {
-            if (!isAdmin) {
-                const pass = prompt("Masukkan Sandi untuk Edit:");
-                if (pass !== "AlHuda") return alert("Akses Ditolak");
-                isAdmin = true;
-            }
+        async function prepareEdit(id) {
+            if (!isAdmin && !(await tampilLogin())) return;
             const item = dataGlobal.find(x => x.id == id);
             document.getElementById('edit-id').value = item.id;
             document.getElementById('inp-tgl').value = item.tanggal;
@@ -312,13 +381,8 @@
             }
         }
 
-        function mintaAksesAdmin(tab) {
-            if (isAdmin) return switchTab(tab);
-            const pass = prompt("Masukkan Sandi Bendahara:");
-            if (pass === "AlHuda") {
-                isAdmin = true;
-                switchTab(tab);
-            } else { alert("Sandi Salah!"); }
+        async function mintaAksesAdmin(tab) {
+            if (isAdmin || await tampilLogin()) switchTab(tab);
         }
 
         function resetFilter() {
@@ -328,7 +392,19 @@
             muatLaporan();
         }
 
-        muatDataUtama();
+        // Script bertipe module tidak membuat fungsi global, jadi tombol onclick perlu didaftarkan ke window
+        Object.assign(window, {
+            toggleMenu, muatLaporan, simpanData, prepareEdit, switchTab,
+            mintaAksesAdmin, resetFilter, submitLogin, tutupLogin, keluarAdmin
+        });
+
+        if (konfigurasiBelumDiisi) {
+            document.getElementById('daftar-transaksi').innerHTML =
+                '<p class="text-center text-red-500 py-10">Konfigurasi Neon belum diisi. Buka neon-client.js dan isi URL-nya.</p>';
+        } else {
+            cekSesi();
+            muatDataUtama();
+        }
     </script>
 </body>
 </html>

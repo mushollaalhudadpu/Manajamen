@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Jadwal Takjil - Al-Huda</title>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #f8fafc; font-size: 16px; }
@@ -61,15 +60,14 @@
         </table>
     </div>
 
-    <script>
-        const SUPABASE_URL = 'https://sxjbsdpejzmgnaolzxxi.supabase.co';
-        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN4amJzZHBlanptZ25hb2x6eHhpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE3ODM5NzMsImV4cCI6MjA4NzM1OTk3M30.62vwG48WmeM7W0hIYavEqdzYmovFTi1QKQGUo4Uq6ow';
-        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    <script type="module">
+        // Koneksi Neon - konfigurasi ada di neon-client.js
+        import { neon, konfigurasiBelumDiisi } from './neon-client.js';
 
         let dataTakjil = [];
 
         async function muatJadwal() {
-            const { data, error } = await _supabase
+            const { data, error } = await neon
                 .from('jadwal_takjil_2026')
                 .select('*')
                 .order('hari_tgl_masehi', { ascending: true });
@@ -145,7 +143,15 @@
     renderTabel(filtered);
 }
 
-        muatJadwal();
+        // Script bertipe module tidak membuat fungsi global, jadi atribut oninput/onchange perlu didaftarkan ke window
+        window.filterData = filterData;
+
+        if (konfigurasiBelumDiisi) {
+            document.getElementById('tabel-takjil-body').innerHTML =
+                '<tr><td colspan="5" class="p-10 text-center text-red-500">Konfigurasi Neon belum diisi. Buka neon-client.js dan isi URL-nya.</td></tr>';
+        } else {
+            muatJadwal();
+        }
     </script>
 </body>
 </html>
