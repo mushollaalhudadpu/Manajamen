@@ -153,6 +153,7 @@
                     <input id="inp-jumlah" type="number" class="w-full p-3 border rounded-xl outline-none font-bold">
                 </div>
                 <button onclick="simpanData()" id="btn-simpan" class="w-full bg-emerald-600 text-white p-3 rounded-xl font-bold shadow-lg">Simpan Catatan</button>
+                <button onclick="hapusData()" id="btn-hapus" class="hidden w-full bg-red-600 text-white p-3 rounded-xl font-bold shadow-lg">Hapus Transaksi</button>
                 <button onclick="switchTab('rekap')" class="w-full text-slate-400 text-sm mt-2">Batal</button>
             </div>
         </div>
@@ -364,6 +365,32 @@
             }
         }
 
+        async function hapusData() {
+            const id = document.getElementById('edit-id').value;
+            if (!id) return;
+            if (!isAdmin && !(await tampilLogin())) return;
+
+            const item = dataGlobal.find(x => x.id == id);
+            const nama = item ? `"${item.keterangan}" (Rp ${item.jumlah.toLocaleString('id-ID')})` : 'transaksi ini';
+            if (!confirm(`Yakin ingin menghapus ${nama}?\nData yang dihapus tidak bisa dikembalikan.`)) return;
+
+            const btn = document.getElementById('btn-hapus');
+            btn.disabled = true;
+            btn.innerText = "Menghapus...";
+
+            const { error } = await neon.from('transaksi').delete().eq('id', id);
+
+            if (!error) {
+                alert("Transaksi berhasil dihapus.");
+                location.reload();
+            } else {
+                console.error(error);
+                alert("Gagal menghapus: " + error.message);
+                btn.disabled = false;
+                btn.innerText = "Hapus Transaksi";
+            }
+        }
+
         async function prepareEdit(id) {
             if (!isAdmin && !(await tampilLogin())) return;
             const item = dataGlobal.find(x => x.id == id);
@@ -374,6 +401,7 @@
             document.getElementById('inp-jumlah').value = item.jumlah;
             document.getElementById('form-title').innerText = "Edit Data Transaksi";
             switchTab('input');
+            document.getElementById('btn-hapus').classList.remove('hidden');
         }
 
         function switchTab(tab) {
@@ -395,6 +423,7 @@
             if (tab !== 'input') {
                 document.getElementById('edit-id').value = '';
                 document.getElementById('form-title').innerText = "Catat Uang Baru";
+                document.getElementById('btn-hapus').classList.add('hidden');
             }
         }
 
@@ -411,7 +440,7 @@
 
         // Script bertipe module tidak membuat fungsi global, jadi tombol onclick perlu didaftarkan ke window
         Object.assign(window, {
-            toggleMenu, muatLaporan, simpanData, prepareEdit, switchTab,
+            toggleMenu, muatLaporan, simpanData, hapusData, prepareEdit, switchTab,
             mintaAksesAdmin, resetFilter, submitLogin, tutupLogin, keluarAdmin
         });
 
