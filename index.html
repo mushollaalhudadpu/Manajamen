@@ -378,17 +378,29 @@
             btn.disabled = true;
             btn.innerText = "Menghapus...";
 
-            const { error } = await neon.from('transaksi').delete().eq('id', id);
+            // .select() membuat server mengembalikan baris yang benar-benar terhapus.
+            // Tanpa ini, kasus "0 baris terhapus" (diblokir RLS) tampak seperti sukses.
+            const { data, error } = await neon.from('transaksi').delete().eq('id', id).select();
 
-            if (!error) {
-                alert("Transaksi berhasil dihapus.");
-                location.reload();
-            } else {
-                console.error(error);
-                alert("Gagal menghapus: " + error.message);
+            if (error) {
+                console.error('Error hapus:', error);
+                alert("Gagal menghapus: " + (error.message || error.code || 'kesalahan tidak diketahui') +
+                      "\n\nJika pesannya 'permission denied', izin DELETE di database belum diberikan.");
                 btn.disabled = false;
                 btn.innerText = "Hapus Transaksi";
+                return;
             }
+
+            if (!data || data.length === 0) {
+                console.warn('Hapus tidak mengenai baris apa pun. id =', id);
+                alert("Data TIDAK terhapus.\n\nDatabase menolak penghapusan tanpa pesan error, biasanya karena belum ada policy DELETE (RLS) untuk tabel 'transaksi' di Neon, atau Anda belum login sebagai bendahara.");
+                btn.disabled = false;
+                btn.innerText = "Hapus Transaksi";
+                return;
+            }
+
+            alert("Transaksi berhasil dihapus.");
+            location.reload();
         }
 
         async function prepareEdit(id) {
